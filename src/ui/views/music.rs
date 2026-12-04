@@ -5,9 +5,11 @@
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use egui::{CursorIcon, Rect, Sense, Stroke, TextureHandle, Ui, UiBuilder, pos2, vec2};
+use egui::{
+    Align, CursorIcon, Layout, Rect, Sense, Stroke, TextureHandle, Ui, UiBuilder, pos2, vec2,
+};
 
-use super::library::{Library, one_line, picture, texture};
+use super::library::{Library, Row, one_line, picture, texture};
 use super::{View, ViewCx, note};
 use crate::engine::audio::AudioOut;
 use crate::engine::media::{self, MediaItem, MediaKind};
@@ -137,6 +139,19 @@ impl Music {
     }
 
     /// Fills the queue from `order`, `order[first]` up front when shuffled.
+    /// Plays `paths` from the top - or anywhere in them, shuffled.
+    fn play_all(&mut self, paths: Vec<PathBuf>) {
+        if paths.is_empty() {
+            return;
+        }
+        let first = if self.shuffle {
+            self.random() as usize % paths.len()
+        } else {
+            0
+        };
+        self.play_list(paths, first);
+    }
+
     fn build_queue(&mut self, first: usize) {
         self.queue = self.order.clone();
         if self.shuffle && !self.queue.is_empty() {
@@ -336,10 +351,26 @@ fn library_ui(ui: &mut Ui, music: &mut Music) {
     }
     music.library.summary(ui, "song");
 
-    let shown = music.library.visible();
-    if shown.is_empty() {
-        let line = if !music.library.entries.is_empty() {
+    // Inside a folder: Back, and where we are.
+    if music.library.location().is_some() && music.library.search.trim().is_empty() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            if glyph_button(ui, Icon::Back, "Up a folder").clicked() {
+                music.library.go_up();
+            }
+            let w = ui.available_width();
+            let (r, _) = ui.allocate_exact_size(vec2(w, 38.0), Sense::hover());
+            let names = music.library.trail_names();
+            one_line(ui, r, &names, &t.font_card_title, t.color_text.to_egui());
+        });
+    }
+
+    let rows = music.library.browse();
+    if rows.is_empty() {
+        let line = if !music.library.search.trim().is_empty() {
             "No songs match the search."
+        } else if music.library.location().is_some() {
+            "This folder has no songs."
         } else if music.library.scanning() {
             ""
         } else {
@@ -349,21 +380,78 @@ fn library_ui(ui: &mut Ui, music: &mut Music) {
         return;
     }
 
+    // The songs listed here (not those in subfolders) are what plays on.
+    let songs: Vec<usize> = rows
+        .iter()
+        .filter_map(|r| match r {
+            Row::Item(i) => Some(*i),
+            Row::Folder(_) => None,
+        })
+        .collect();
     let playing = music.current.as_ref().map(|c| c.path.clone());
     let mut clicked = None;
+    let mut open = None;
+    let mut play_folder = None;
     egui::ScrollArea::vertical()
         .id_salt("music-rows")
         .auto_shrink([false, false])
-        .show_rows(ui, ROW_HEIGHT, shown.len(), |ui, range| {
+        .show_rows(ui, ROW_HEIGHT, rows.len(), |ui, range| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            for row in range {
-                let entry = &music.library.entries[shown[row]];
+            for row in &rows[range] {
                 let w = ui.available_width();
                 let (rect, resp) = ui.allocate_exact_size(vec2(w, ROW_HEIGHT), Sense::click());
-                let current = playing.as_deref() == Some(entry.item.path.as_path());
+                let thumb = Rect::from_min_size(
+                    pos2(rect.min.x + 8.0, rect.center().y - THUMB / 2.0),
+                    vec2(THUMB, THUMB),
+                );
+                let x = thumb.max.x + 12.0;
+
+                let (current, title, detail, art, icon) = match row {
+                    Row::Folder(f) => {
+                        let inside = playing.as_deref().is_some_and(|p| p.starts_with(&f.path));
+                        let plural = if f.count == 1 { "" } else { "s" };
+                        (
+                            inside,
+                            f.name.clone(),
+                            format!("Folder  \u{00b7}  {} song{plural}", f.count),
+                            None,
+                            Icon::Folder,
+                        )
+                    }
+                    Row::Item(i) => {
+                        let entry = &music.library.entries[*i];
+                        let it = &entry.item;
+                        let mut detail = vec![it.artist.clone().unwrap_or_else(|| it.format())];
+                        if let Some(d) = it.duration {
+                            detail.push(media::clock(d));
+                        }
+                        let current = playing.as_deref() == Some(it.path.as_path());
+                        (
+                            current,
+                            it.title.clone(),
+                            detail.join("  \u{00b7}  "),
+                            entry.thumb.as_ref(),
+                            Icon::Music,
+                        )
+                    }
+                };
+
+                // A folder's Play button, which plays everything in it.
+                let button = Rect::from_min_size(
+                    pos2(rect.max.x - 38.0 - 8.0, rect.center().y - 19.0),
+                    vec2(38.0, 38.0),
+                );
+                let is_folder = matches!(row, Row::Folder(_));
+                let on_button = is_folder
+                    && ui
+                        .ctx()
+                        .pointer_hover_pos()
+                        .is_some_and(|p| button.contains(p));
+
                 let hover = resp.hovered();
-                if current || hover {
-                    let fill = if current {
+                let highlight = current && !is_folder;
+                if highlight || hover {
+                    let fill = if highlight {
                         t.color_tint_deep
                     } else {
                         t.color_tint
@@ -371,16 +459,14 @@ fn library_ui(ui: &mut Ui, music: &mut Music) {
                     ui.painter()
                         .rect_filled(rect.shrink2(vec2(0.0, 2.0)), 10.0, fill.to_egui());
                 }
+                picture(ui, thumb, art, icon, 8.0);
 
-                let thumb = Rect::from_min_size(
-                    pos2(rect.min.x + 8.0, rect.center().y - THUMB / 2.0),
-                    vec2(THUMB, THUMB),
-                );
-                picture(ui, thumb, entry.thumb.as_ref(), Icon::Music, 8.0);
-
-                let x = thumb.max.x + 12.0;
-                let text_w = rect.max.x - x - 10.0;
-                let it = &entry.item;
+                let text_right = if is_folder {
+                    button.min.x - 10.0
+                } else {
+                    rect.max.x - 10.0
+                };
+                let text_w = text_right - x;
                 let title_color = if current {
                     t.color_primary
                 } else {
@@ -389,34 +475,52 @@ fn library_ui(ui: &mut Ui, music: &mut Music) {
                 one_line(
                     ui,
                     Rect::from_min_size(pos2(x, rect.min.y + 8.0), vec2(text_w, 22.0)),
-                    &it.title,
+                    &title,
                     &t.font_card_title,
                     title_color.to_egui(),
                 );
-                let mut detail = vec![it.artist.clone().unwrap_or_else(|| it.format())];
-                if let Some(d) = it.duration {
-                    detail.push(media::clock(d));
-                }
                 one_line(
                     ui,
                     Rect::from_min_size(pos2(x, rect.min.y + 30.0), vec2(text_w, 20.0)),
-                    &detail.join("  \u{00b7}  "),
+                    &detail,
                     &t.font_card_desc,
                     t.color_text_muted.to_egui(),
                 );
 
-                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    clicked = Some(row);
+                let row_click =
+                    !on_button && resp.on_hover_cursor(CursorIcon::PointingHand).clicked();
+                match row {
+                    Row::Folder(f) => {
+                        let mut child = ui.new_child(UiBuilder::new().max_rect(button));
+                        if glyph_button(&mut child, Icon::Play, "Play this folder").clicked() {
+                            play_folder = Some(f.path.clone());
+                        }
+                        if row_click {
+                            open = Some(f.path.clone());
+                        }
+                    }
+                    Row::Item(i) => {
+                        if row_click {
+                            clicked = songs.iter().position(|s| s == i);
+                        }
+                    }
                 }
             }
         });
 
-    if let Some(row) = clicked {
-        let paths = shown
+    if let Some(folder) = open {
+        music.library.enter(folder);
+    }
+    if let Some(folder) = play_folder {
+        let paths = music.library.paths_under(Some(&folder));
+        music.play_all(paths);
+    }
+    if let Some(at) = clicked {
+        let paths = songs
             .iter()
             .map(|&i| music.library.entries[i].item.path.clone())
             .collect();
-        music.play_list(paths, row);
+        music.play_list(paths, at);
     }
 }
 
@@ -525,7 +629,10 @@ fn now_playing(ui: &mut Ui, music: &mut Music) {
     // Shuffle, previous, play/pause, next, repeat - centred.
     let big = 58.0;
     let row_w = 4.0 * 42.0 + big + 4.0 * 14.0;
-    ui.horizontal(|ui| {
+    // The row is as tall as the big button from the start, so the buttons
+    // before it are centred on the same line as the ones after.
+    ui.allocate_ui_with_layout(vec2(w, big), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_height(big);
         ui.spacing_mut().item_spacing.x = 14.0;
         ui.add_space(((w - row_w) / 2.0).max(0.0));
         let has_songs = !music.queue.is_empty() || !music.library.entries.is_empty();
@@ -565,17 +672,8 @@ fn now_playing(ui: &mut Ui, music: &mut Music) {
             .inner;
         if resp.clicked() {
             if music.queue.is_empty() {
-                let shown = music.library.visible();
-                let paths: Vec<PathBuf> = shown
-                    .iter()
-                    .map(|&i| music.library.entries[i].item.path.clone())
-                    .collect();
-                let first = if music.shuffle {
-                    music.random() as usize % paths.len().max(1)
-                } else {
-                    0
-                };
-                music.play_list(paths, first);
+                let paths = music.library.paths_under(music.library.location());
+                music.play_all(paths);
             } else {
                 music.toggle_pause();
             }

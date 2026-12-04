@@ -162,6 +162,8 @@ pub struct JobOptions {
     pub out_dir: PathBuf,
     /// Skip videos already downloaded to this folder (kept in a list there).
     pub skip_existing: bool,
+    /// Put each playlist's videos in a folder named after the playlist.
+    pub playlist_folders: bool,
     /// Downloads running at once.
     pub parallel: usize,
 }
@@ -250,6 +252,8 @@ fn is_nested_list(entry: &Value) -> bool {
 pub struct Item {
     pub url: String,
     pub title: Option<String>,
+    /// The subfolder of the save folder it goes in (its playlist's).
+    pub folder: Option<String>,
 }
 
 /// The videos in a listing, walking nested lists.
@@ -263,7 +267,11 @@ fn collect_entries(
     let Some(entries) = info.get("entries").and_then(Value::as_array) else {
         if let Some(url) = entry_url(info) {
             let title = info.get("title").and_then(Value::as_str).map(str::to_owned);
-            out.push(Item { url, title });
+            out.push(Item {
+                url,
+                title,
+                folder: None,
+            });
         }
         return Ok(());
     };
@@ -281,7 +289,11 @@ fn collect_entries(
                 .get("title")
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            out.push(Item { url, title });
+            out.push(Item {
+                url,
+                title,
+                folder: None,
+            });
         }
     }
 
@@ -341,6 +353,7 @@ pub fn expand(
             vec![Item {
                 url: link.to_owned(),
                 title: None,
+                folder: None,
             }],
         ));
     }
@@ -373,10 +386,39 @@ pub fn format_selector(quality: Option<u32>, container: Container) -> String {
     }
 }
 
-/// The full command line for downloading one video.
-pub fn download_args(tools: &YtTools, opts: &JobOptions, url: &str) -> Vec<String> {
+/// A playlist's title as a folder name Windows accepts, or None if nothing
+/// usable is left of it.
+pub fn folder_name(title: &str) -> Option<String> {
+    let cleaned: String = title
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => ' ',
+            c => c,
+        })
+        .collect();
+    let mut name: String = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > 100 {
+        name = name.chars().take(100).collect();
+    }
+    let name = name.trim_end_matches(['.', ' ']).trim().to_owned();
+    if name.is_empty() || name.chars().all(|c| c == '_') {
+        return None;
+    }
+
+    // CON, NUL, COM1... cannot be folder names, even with an extension.
+    let stem = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.as_bytes()[3].is_ascii_digit());
+    Some(if reserved { format!("{name}_") } else { name })
+}
+
+/// The full command line for downloading one video into `dir`.
+pub fn download_args(tools: &YtTools, opts: &JobOptions, dir: &Path, url: &str) -> Vec<String> {
     let mut args = base_args(tools);
-    let out_dir = opts.out_dir.display().to_string();
+    let out_dir = dir.display().to_string();
     let push =
         |args: &mut Vec<String>, items: &[&str]| args.extend(items.iter().map(|s| s.to_string()));
 
@@ -419,8 +461,9 @@ pub fn download_args(tools: &YtTools, opts: &JobOptions, url: &str) -> Vec<Strin
             Mode::Audio { format, .. } => format.arg(),
             Mode::Video { container, .. } => container.arg(),
         };
-        let archive = opts
-            .out_dir
+        // Kept in the folder the files go to, so a playlist folder fills up
+        // even with songs already downloaded on their own.
+        let archive = dir
             .join(format!(".downloaded-{ext}.txt"))
             .display()
             .to_string();
@@ -618,8 +661,15 @@ struct Shared<'a> {
     total: usize,
 }
 
-fn download_one(shared: &Shared, worker: usize, url: &str) -> Outcome {
-    let args = download_args(shared.tools, shared.opts, url);
+fn download_one(shared: &Shared, worker: usize, item: &Item) -> Outcome {
+    let dir = match &item.folder {
+        Some(folder) => shared.opts.out_dir.join(folder),
+        None => shared.opts.out_dir.clone(),
+    };
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return Outcome::Failed(format!("cannot create {}: {e}", dir.display()));
+    }
+    let args = download_args(shared.tools, shared.opts, &dir, &item.url);
     let opts = RunOptions {
         env: CHILD_ENV.to_vec(),
         ..Default::default()
@@ -733,11 +783,19 @@ pub fn run(
         }
 
         match expand(tools, link, cancel) {
-            Ok((Some(title), found)) => {
+            Ok((Some(title), mut found)) => {
+                let folder = opts.playlist_folders.then(|| folder_name(&title)).flatten();
+                let into = folder
+                    .as_ref()
+                    .map(|f| format!(", saving into the \"{f}\" folder"))
+                    .unwrap_or_default();
                 put_line(
                     log,
-                    format!("[INFO] Playlist \"{title}\": {} videos", found.len()),
+                    format!("[INFO] Playlist \"{title}\": {} videos{into}", found.len()),
                 );
+                for item in &mut found {
+                    item.folder = folder.clone();
+                }
                 items.extend(found);
             }
             Ok((None, found)) => items.extend(found),
@@ -749,9 +807,10 @@ pub fn run(
         }
     }
 
-    // The same video pasted twice, or in two playlists, is fetched once.
+    // The same video pasted twice is fetched once - per folder, so a song
+    // in two playlists lands in both.
     let mut seen = std::collections::HashSet::new();
-    items.retain(|item| seen.insert(item.url.clone()));
+    items.retain(|item| seen.insert((item.url.clone(), item.folder.clone())));
 
     if cancel.is_set() {
         summary.cancelled = true;
@@ -826,7 +885,7 @@ pub fn run(
 
                         let item = &items[index];
                         shared.current.lock().unwrap()[worker] = 0.0;
-                        let outcome = download_one(shared, worker, &item.url);
+                        let outcome = download_one(shared, worker, item);
                         shared.current.lock().unwrap()[worker] = 0.0;
                         let name = item.title.clone().unwrap_or_else(|| item.url.clone());
                         let mut counts = counts.lock().unwrap();
@@ -953,6 +1012,23 @@ mod tests {
     }
 
     #[test]
+    fn playlist_titles_become_safe_folder_names() {
+        assert_eq!(folder_name("Nostalgia").as_deref(), Some("Nostalgia"));
+        assert_eq!(
+            folder_name("AC/DC: Best?  Hits ").as_deref(),
+            Some("AC_DC_ Best_ Hits")
+        );
+        assert_eq!(folder_name("Mix...").as_deref(), Some("Mix"));
+        assert_eq!(folder_name("con").as_deref(), Some("con_"));
+        assert_eq!(folder_name("COM1.list").as_deref(), Some("COM1.list_"));
+        assert_eq!(folder_name("  ??? "), None);
+        assert_eq!(
+            folder_name("x".repeat(150).as_str()).map(|s| s.len()),
+            Some(100)
+        );
+    }
+
+    #[test]
     fn format_selector_caps_height_and_prefers_mp4_streams() {
         assert_eq!(
             format_selector(Some(1080), Container::Mp4),
@@ -1038,6 +1114,7 @@ mod tests {
                 mode,
                 out_dir: out.clone(),
                 skip_existing: true,
+                playlist_folders: true,
                 parallel: 2,
             };
             let summary = run(&tools, &opts, &links, &log, &cancel, &progress);

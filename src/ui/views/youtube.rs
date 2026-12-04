@@ -78,6 +78,7 @@ pub struct YoutubeView {
     metadata: bool,
     parallel: Dropdown,
     skip_existing: bool,
+    playlist_folders: bool,
     out_dir: String,
     status: Arc<Mutex<Option<ToolStatus>>>,
     was_busy: bool,
@@ -137,6 +138,7 @@ impl YoutubeView {
             metadata: settings::get_bool(page, "metadata", true),
             parallel,
             skip_existing: settings::get_bool(page, "skip_existing", true),
+            playlist_folders: settings::get_bool(page, "playlist_folders", true),
             out_dir,
             status: Arc::new(Mutex::new(None)),
             was_busy: false,
@@ -198,6 +200,7 @@ impl YoutubeView {
             mode: self.mode(),
             out_dir: PathBuf::from(self.out_dir.trim()),
             skip_existing: self.skip_existing,
+            playlist_folders: self.playlist_folders,
             parallel: self.parallel.get().parse().unwrap_or(DEFAULT_PARALLEL),
         };
         let log = cx.log.clone();
@@ -314,6 +317,12 @@ impl YoutubeView {
                     .changed()
                 {
                     settings::set(page, "skip_existing", self.skip_existing);
+                }
+                if checkbox(ui, &mut self.playlist_folders, "Playlists in their own folder")
+                    .on_hover_text("Saves a playlist's videos in a folder named after the playlist, inside the Save to folder")
+                    .changed()
+                {
+                    settings::set(page, "playlist_folders", self.playlist_folders);
                 }
             });
 

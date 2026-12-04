@@ -6,11 +6,13 @@ A small Windows app, with a Sakura look, that:
    whole folders (drag and drop works too), keeps GIF/WebP/APNG animations, and rotates photos
    upright using their EXIF data.
 2. **Downloads YouTube videos and playlists** as MP4, MKV or WebM, up to 4K, with optional
-   subtitles, cover art and metadata.
+   subtitles, cover art and metadata. Each playlist is saved into its own folder named after the
+   playlist (you can turn this off with *Playlists in their own folder*).
 3. **Turns YouTube into audio**: MP3 at up to 320 kbps, or M4A, Opus, Vorbis, WAV or FLAC,
    with cover art and tags.
 4. **Plays your music** in the app (Music Player): cover art, seek, shuffle, repeat and volume.
-   Music keeps playing while you use the other tools, and the home screen has a pause button.
+   Subfolders show up as folders you can open or play in one click. Music keeps playing while you
+   use the other tools, and the home screen has a pause button.
 5. **Lists your videos** (Video Player) with thumbnails, and opens them in your usual video
    player.
 

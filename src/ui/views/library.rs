@@ -27,6 +27,20 @@ pub struct Entry {
     pub thumb: Option<TextureHandle>,
 }
 
+/// A folder as the list shows it, with how many files are inside (at any
+/// depth).
+pub struct FolderRow {
+    pub path: PathBuf,
+    pub name: String,
+    pub count: usize,
+}
+
+/// One line of the list.
+pub enum Row {
+    Folder(FolderRow),
+    Item(usize),
+}
+
 pub struct Library {
     pub kind: MediaKind,
     pub entries: Vec<Entry>,
@@ -37,6 +51,8 @@ pub struct Library {
     pub search: String,
     sort: Dropdown,
     pub show_folders: bool,
+    /// The folders opened, outermost first; empty is the top of the library.
+    trail: Vec<PathBuf>,
 }
 
 impl Library {
@@ -64,7 +80,92 @@ impl Library {
             search: String::new(),
             sort,
             show_folders: false,
+            trail: Vec::new(),
         }
+    }
+
+    /// The folder being shown, or None at the top of the library.
+    pub fn location(&self) -> Option<&Path> {
+        self.trail.last().map(PathBuf::as_path)
+    }
+
+    pub fn enter(&mut self, folder: PathBuf) {
+        self.search.clear();
+        self.trail.push(folder);
+    }
+
+    pub fn go_up(&mut self) {
+        self.trail.pop();
+    }
+
+    /// "Nostalgia > Live", for the line over the list.
+    pub fn trail_names(&self) -> String {
+        self.trail
+            .iter()
+            .map(|p| folder_label(p))
+            .collect::<Vec<_>>()
+            .join("  \u{203a}  ")
+    }
+
+    /// What the list shows. A search looks through everything; otherwise
+    /// it is the current folder's subfolders, then the files right in it. At
+    /// the top that is the save folder's contents plus each added folder.
+    pub fn browse(&self) -> Vec<Row> {
+        let shown = self.visible();
+        if !self.search.trim().is_empty() {
+            return shown.into_iter().map(Row::Item).collect();
+        }
+
+        let roots = self.folders();
+        let (base, top) = match self.location() {
+            Some(l) => (l.to_path_buf(), false),
+            None => (roots[0].clone(), true),
+        };
+        let mut folders: Vec<FolderRow> = Vec::new();
+        let mut items = Vec::new();
+
+        for i in shown {
+            let path = &self.entries[i].item.path;
+            let folder = if path.parent() == Some(base.as_path()) {
+                items.push(i);
+                continue;
+            } else if let Ok(rel) = path.strip_prefix(&base) {
+                rel.components().next().map(|c| base.join(c))
+            } else if top {
+                roots[1..].iter().find(|r| path.starts_with(r)).cloned()
+            } else {
+                None
+            };
+
+            if let Some(folder) = folder {
+                match folders.iter_mut().find(|f| f.path == folder) {
+                    Some(f) => f.count += 1,
+                    None => folders.push(FolderRow {
+                        name: folder_label(&folder),
+                        path: folder,
+                        count: 1,
+                    }),
+                }
+            }
+        }
+
+        folders.sort_by_cached_key(|f| f.name.to_lowercase());
+        folders
+            .into_iter()
+            .map(Row::Folder)
+            .chain(items.into_iter().map(Row::Item))
+            .collect()
+    }
+
+    /// Every file in `folder` (at any depth), or in the whole library for
+    /// None, in the order the list uses.
+    pub fn paths_under(&self, folder: Option<&Path>) -> Vec<PathBuf> {
+        self.visible()
+            .into_iter()
+            .map(|i| &self.entries[i].item.path)
+            .filter(|p| folder.is_none_or(|f| p.starts_with(f)))
+            .cloned()
+            .collect()
     }
 
     /// The YouTube page's save folder, which is always in the library.
@@ -306,6 +407,13 @@ impl Drop for Library {
     fn drop(&mut self) {
         self.cancel.set();
     }
+}
+
+/// A folder's own name - or the whole path for a drive's root.
+fn folder_label(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 fn page(kind: MediaKind) -> &'static str {
