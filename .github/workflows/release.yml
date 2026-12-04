@@ -1,0 +1,60 @@
+# Publishes a GitHub Release whenever main carries a Cargo.toml version that
+# has no tag yet. The app's "Check Updates" button reads these releases.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $line = Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          $version = $line.Matches[0].Groups[1].Value
+          $tag = "v$version"
+          gh release view $tag *> $null
+          $exists = if ($LASTEXITCODE -eq 0) { 'true' } else { 'false' }
+          $global:LASTEXITCODE = 0
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "exists=$exists" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $version - release exists: $exists"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install Rust
+        if: steps.version.outputs.exists == 'false'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        if: steps.version.outputs.exists == 'false'
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        if: steps.version.outputs.exists == 'false'
+        run: cargo test --release
+
+      - name: Build
+        if: steps.version.outputs.exists == 'false'
+        run: cargo build --release
+
+      - name: Publish release
+        if: steps.version.outputs.exists == 'false'
+        shell: pwsh
+        run: gh release create "${{ steps.version.outputs.tag }}" "target/release/Convertusawa.exe" --title "Convertusawa ${{ steps.version.outputs.tag }}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
