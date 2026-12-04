@@ -17,10 +17,22 @@ turns YouTube into audio. It is a port of the Python app "aPeach Converter".
    visuals with the palette and token helpers in `src\theme\`, not with hard-coded colours.
 3. **Before committing**, run `cargo test`, then `cargo clippy --release` (it must have no warnings),
    then `cargo fmt`.
-4. **Bump `version` in `Cargo.toml` to publish an update.** When a push to `main` carries a
-   version without a matching `v<version>` tag, `.github/workflows/release.yml` builds it
-   and publishes a GitHub Release. Every copy of the app then finds the update through
-   *Check Updates*. Commits that don't bump the version don't publish anything.
+4. **Bump the version yourself; don't wait to be asked.** Any change that alters the exe
+   (code, `Cargo.toml` dependencies, assets) must also raise `version` in `Cargo.toml`, in the
+   same commit. Follow semver while the version is `0.x`:
+   - **Patch** (`0.1.0` → `0.1.1`): bug fixes and small tweaks.
+   - **Minor** (`0.1.1` → `0.2.0`): new features or visible UI changes.
+   - **Major** (`1.0.0`): only when the owner asks for it.
+
+   If several changes go out in one push, bump only once, to the highest level needed. Don't bump
+   for changes that leave the exe the same, such as docs (`*.md`), `.gitignore` or CI-only edits.
+   After the bump, run `cargo build --release` so `Cargo.lock` picks up the new version.
+   Mention the new version in the commit message, e.g. `Fix playlist parsing (v0.1.1)`.
+
+   Why this matters: when a push to `main` carries a version without a matching
+   `v<version>` tag, `.github/workflows/release.yml` builds it and publishes a GitHub Release.
+   Every copy of the app then finds the update through *Check Updates*. A change pushed
+   without a bump never reaches other machines.
 
 ## How it works
 

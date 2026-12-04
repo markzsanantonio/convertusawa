@@ -43,6 +43,7 @@ YouTube changes often, and older downloaders then fail with errors like
 ## Publishing a new version
 
 1. Change the code and bump `version` in `Cargo.toml` (for example `0.1.0` to `0.2.0`).
+   AI agents working in this repo do this on their own (see [AGENTS.md](AGENTS.md)).
 2. Push to `main`. The [release workflow](.github/workflows/release.yml) builds the exe and
    publishes it as release `v0.2.0`.
 3. On any machine, click **Check Updates** and then **Update**.
