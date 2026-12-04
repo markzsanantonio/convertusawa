@@ -57,13 +57,17 @@ src\main.rs              window setup, icon, start-up cleanup
 src\engine\              no UI code
   images.rs              image conversion (animated GIF/WebP/APNG, EXIF orientation)
   ytdlp.rs               yt-dlp arguments, playlist expansion, parallel downloads
+  media.rs               player libraries: finding files, tags, thumbnails
+  audio.rs               music playback (rodio; FFmpeg pipe for Opus/WebM)
   tools.rs               installing/updating yt-dlp, Deno, FFmpeg
   selfupdate.rs          Check Updates / install / restart
   net.rs, process.rs     HTTP downloads, child processes (cancel kills the tree)
   settings.rs, paths.rs  settings.json, app folders
 src\ui\
   app.rs                 window: title bar, current screen, log console
-  views\                 home, images, youtube (audio + video), updates
+  views\                 home, images, youtube (audio + video), music, videos, updates
+                         (library.rs is shared by the players; their state lives in
+                         views::Media, owned by the app, so music plays across screens)
   widgets.rs, chrome.rs, log_console.rs, text.rs, paint.rs
 src\theme\               Sakura palette, tokens, canvas painter
 assets\app_icon.ico      generated - see below

@@ -401,6 +401,162 @@ fn remove(p: &mut Canvas, ink: Color) {
     line(p, 36.0, 14.0, 14.0, 36.0, &line_pen);
 }
 
+/// Over-ear headphones - the music player.
+fn headphones(p: &mut Canvas, ink: Color) {
+    let line_pen = pen(ink, LINE, 255);
+    p.draw_arc(rect(8.0, 8.0, 34.0, 34.0), 0.0, 180.0, &line_pen);
+    line(p, 8.0, 25.0, 8.0, 31.0, &line_pen);
+    line(p, 42.0, 25.0, 42.0, 31.0, &line_pen);
+    p.fill_path(
+        &rounded(rect(5.0, 27.0, 11.0, 16.0), 4.0, 4.0),
+        qc(ink, 255),
+    );
+    p.fill_path(
+        &rounded(rect(34.0, 27.0, 11.0, 16.0), 4.0, 4.0),
+        qc(ink, 255),
+    );
+}
+
+/// A strip of film with a heart in the frame - the video player.
+fn film(p: &mut Canvas, ink: Color) {
+    let line_pen = pen(ink, LINE, 255);
+    p.stroke_path(&rounded(rect(6.0, 7.0, 38.0, 36.0), 6.0, 6.0), &line_pen);
+    line(p, 15.0, 7.0, 15.0, 43.0, &line_pen);
+    line(p, 35.0, 7.0, 35.0, 43.0, &line_pen);
+    for y in [14.0, 22.5, 31.0] {
+        p.fill_path(&rounded(rect(8.5, y, 4.0, 4.5), 1.2, 1.2), qc(ink, 255));
+        p.fill_path(&rounded(rect(37.5, y, 4.0, 4.5), 1.2, 1.2), qc(ink, 255));
+    }
+    p.fill_path(&heart_path(25.0, 26.0, 7.0), qc(ink, 255));
+}
+
+fn play(p: &mut Canvas, ink: Color) {
+    let mut tri = Path::new();
+    tri.add_polygon(&[pt(16.0, 10.0), pt(40.0, 25.0), pt(16.0, 40.0)]);
+    p.fill_path(&tri, qc(ink, 255));
+    p.stroke_path(&tri, &pen(ink, 3.5, 255));
+}
+
+fn pause(p: &mut Canvas, ink: Color) {
+    p.fill_path(
+        &rounded(rect(12.0, 10.0, 9.0, 30.0), 3.0, 3.0),
+        qc(ink, 255),
+    );
+    p.fill_path(
+        &rounded(rect(29.0, 10.0, 9.0, 30.0), 3.0, 3.0),
+        qc(ink, 255),
+    );
+}
+
+fn previous(p: &mut Canvas, ink: Color) {
+    p.fill_path(
+        &rounded(rect(10.0, 12.0, 5.5, 26.0), 2.0, 2.0),
+        qc(ink, 255),
+    );
+    let mut tri = Path::new();
+    tri.add_polygon(&[pt(39.0, 12.0), pt(19.0, 25.0), pt(39.0, 38.0)]);
+    p.fill_path(&tri, qc(ink, 255));
+    p.stroke_path(&tri, &pen(ink, 3.0, 255));
+}
+
+fn next(p: &mut Canvas, ink: Color) {
+    p.fill_path(
+        &rounded(rect(34.5, 12.0, 5.5, 26.0), 2.0, 2.0),
+        qc(ink, 255),
+    );
+    let mut tri = Path::new();
+    tri.add_polygon(&[pt(11.0, 12.0), pt(31.0, 25.0), pt(11.0, 38.0)]);
+    p.fill_path(&tri, qc(ink, 255));
+    p.stroke_path(&tri, &pen(ink, 3.0, 255));
+}
+
+/// An arrowhead at (x, y) pointing along (dx, dy).
+fn arrow_head(p: &mut Canvas, x: f64, y: f64, dx: f64, dy: f64, size: f64, ink: Color) {
+    let len = (dx * dx + dy * dy).sqrt();
+    let (ux, uy) = (dx / len, dy / len);
+    let (bx, by) = (x - ux * size, y - uy * size);
+    let mut tri = Path::new();
+    tri.add_polygon(&[
+        pt(x, y),
+        pt(bx - uy * size * 0.7, by + ux * size * 0.7),
+        pt(bx + uy * size * 0.7, by - ux * size * 0.7),
+    ]);
+    p.fill_path(&tri, qc(ink, 255));
+    p.stroke_path(&tri, &pen(ink, 2.0, 255));
+}
+
+fn shuffle(p: &mut Canvas, ink: Color) {
+    let line_pen = pen(ink, LINE, 255);
+    let mut a = Path::starting_at(6.0, 15.0);
+    a.line_to(13.0, 15.0);
+    a.cubic_to(25.0, 15.0, 25.0, 35.0, 37.0, 35.0);
+    a.line_to(39.0, 35.0);
+    p.stroke_path(&a, &line_pen);
+    let mut b = Path::starting_at(6.0, 35.0);
+    b.line_to(13.0, 35.0);
+    b.cubic_to(25.0, 35.0, 25.0, 15.0, 37.0, 15.0);
+    b.line_to(39.0, 15.0);
+    p.stroke_path(&b, &line_pen);
+    arrow_head(p, 45.0, 15.0, 1.0, 0.0, 8.0, ink);
+    arrow_head(p, 45.0, 35.0, 1.0, 0.0, 8.0, ink);
+}
+
+fn repeat_loop(p: &mut Canvas, ink: Color) {
+    let line_pen = pen(ink, LINE, 255);
+    let mut top = Path::starting_at(8.0, 29.0);
+    top.line_to(8.0, 23.0);
+    top.quad_to(8.0, 14.0, 17.0, 14.0);
+    top.line_to(37.0, 14.0);
+    p.stroke_path(&top, &line_pen);
+    let mut bottom = Path::starting_at(42.0, 21.0);
+    bottom.line_to(42.0, 27.0);
+    bottom.quad_to(42.0, 36.0, 33.0, 36.0);
+    bottom.line_to(13.0, 36.0);
+    p.stroke_path(&bottom, &line_pen);
+    arrow_head(p, 44.0, 14.0, 1.0, 0.0, 8.0, ink);
+    arrow_head(p, 6.0, 36.0, -1.0, 0.0, 8.0, ink);
+}
+
+fn repeat(p: &mut Canvas, ink: Color) {
+    repeat_loop(p, ink);
+}
+
+/// The repeat loop with a 1 inside - the same track again.
+fn repeat_one(p: &mut Canvas, ink: Color) {
+    repeat_loop(p, ink);
+    let one = pen(ink, 3.4, 255);
+    line(p, 26.0, 20.0, 26.0, 31.0, &one);
+    line(p, 26.0, 20.0, 22.5, 22.5, &one);
+}
+
+fn speaker(p: &mut Canvas, ink: Color) {
+    let mut body = Path::new();
+    body.add_polygon(&[
+        pt(6.0, 19.0),
+        pt(14.0, 19.0),
+        pt(24.0, 10.0),
+        pt(24.0, 40.0),
+        pt(14.0, 31.0),
+        pt(6.0, 31.0),
+    ]);
+    p.fill_path(&body, qc(ink, 255));
+    p.stroke_path(&body, &pen(ink, 2.5, 255));
+}
+
+fn volume(p: &mut Canvas, ink: Color) {
+    speaker(p, ink);
+    let line_pen = pen(ink, 3.8, 255);
+    p.draw_arc(rect(19.0, 17.0, 16.0, 16.0), -55.0, 110.0, &line_pen);
+    p.draw_arc(rect(16.0, 10.0, 30.0, 30.0), -55.0, 110.0, &line_pen);
+}
+
+fn mute(p: &mut Canvas, ink: Color) {
+    speaker(p, ink);
+    let line_pen = pen(ink, 4.0, 255);
+    line(p, 31.0, 19.0, 43.0, 31.0, &line_pen);
+    line(p, 43.0, 19.0, 31.0, 31.0, &line_pen);
+}
+
 /// Draws `icon` scaled into `r`, in `ink`.
 fn paint_glyph_ink(c: &mut Canvas, icon: Icon, r: Rect, ink: Color) {
     let draw: fn(&mut Canvas, Color) = match icon {
@@ -415,6 +571,17 @@ fn paint_glyph_ink(c: &mut Canvas, icon: Icon, r: Rect, ink: Color) {
         Icon::Sync => sync,
         Icon::Add => add,
         Icon::Remove => remove,
+        Icon::Headphones => headphones,
+        Icon::Film => film,
+        Icon::Play => play,
+        Icon::Pause => pause,
+        Icon::Previous => previous,
+        Icon::Next => next,
+        Icon::Shuffle => shuffle,
+        Icon::Repeat => repeat,
+        Icon::RepeatOne => repeat_one,
+        Icon::Volume => volume,
+        Icon::Mute => mute,
     };
     c.save();
     c.translate(r.left(), r.top());

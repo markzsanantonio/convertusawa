@@ -1,7 +1,7 @@
 [package]
 name = "convertusawa"
 description = "Convertusawa - image converter and YouTube downloader"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 repository = "https://github.com/markzsanantonio/convertusawa"
 license = "MIT"
@@ -19,9 +19,11 @@ gif = "0.14.2"
 i_overlay = "9.2.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "tiff", "gif", "ico", "tga", "pnm", "qoi", "hdr", "rayon"] }
 kurbo = "0.13.1"
+lofty = "0.25"
 png = "0.18.1"
 raw-window-handle = "0.6"
 rfd = "0.18.0"
+rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
 sha2 = "0.11.3"
 tiff = "0.11.3"

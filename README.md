@@ -9,6 +9,14 @@ A small Windows app, with a Sakura look, that:
    subtitles, cover art and metadata.
 3. **Turns YouTube into audio**: MP3 at up to 320 kbps, or M4A, Opus, Vorbis, WAV or FLAC,
    with cover art and tags.
+4. **Plays your music** in the app (Music Player): cover art, seek, shuffle, repeat and volume.
+   Music keeps playing while you use the other tools, and the home screen has a pause button.
+5. **Lists your videos** (Video Player) with thumbnails, and opens them in your usual video
+   player.
+
+Music and videos are kept apart: the Music Player shows only audio files and the Video Player
+only video files. Each starts with its YouTube page's save folder, and you can add more folders
+with the folder button.
 
 It is a Rust rewrite of *aPeach Converter*.
 
@@ -21,7 +29,7 @@ No install is needed. The app keeps its files in the folder it runs from:
 | Folder / file   | What it holds                                       |
 |-----------------|-----------------------------------------------------|
 | `bin\`          | yt-dlp, Deno and FFmpeg, downloaded on first use     |
-| `converted\`    | default output folders: `images`, `music`, `video`  |
+| `converted\`    | default output folders: `images`, `audio`, `video`  |
 | `settings.json` | your last-used options                              |
 
 ## Staying up to date

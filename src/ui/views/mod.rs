@@ -5,7 +5,10 @@
 pub mod home;
 
 pub mod images;
+pub mod library;
+pub mod music;
 pub mod updates;
+pub mod videos;
 pub mod youtube;
 
 use std::path::{Path, PathBuf};
@@ -49,6 +52,22 @@ pub fn check_for_update(state: &SharedUpdate, ctx: &egui::Context) {
     });
 }
 
+/// The players' state, kept by the app so music plays on across screens and
+/// the libraries are not read again on every visit.
+pub struct Media {
+    pub music: music::Music,
+    pub videos: library::Library,
+}
+
+impl Media {
+    pub fn new() -> Self {
+        Media {
+            music: music::Music::new(),
+            videos: library::Library::new(crate::engine::media::MediaKind::Video),
+        }
+    }
+}
+
 /// What a screen may ask of the window round it.
 pub struct ViewCx<'a> {
     /// The console. Thread-safe - clone it into workers. Messages are written
@@ -57,6 +76,7 @@ pub struct ViewCx<'a> {
     pub(crate) title: &'a mut String,
     pub(crate) restart: &'a mut bool,
     pub update: &'a SharedUpdate,
+    pub media: &'a mut Media,
 }
 
 impl ViewCx<'_> {
@@ -121,6 +141,18 @@ pub const MENU: &[Tool] = &[
         icon: Icon::Video,
         desc: "Download videos or whole playlists at up to 4K.",
         open: |cx| Box::new(youtube::YoutubeView::new(cx, youtube::Kind::Video)),
+    },
+    Tool {
+        text: "Music Player",
+        icon: Icon::Headphones,
+        desc: "Play the songs you downloaded, with shuffle and repeat. Music keeps playing on the other screens.",
+        open: |cx| Box::new(music::MusicView::new(cx)),
+    },
+    Tool {
+        text: "Video Player",
+        icon: Icon::Film,
+        desc: "Browse the videos you downloaded and play them in your video player.",
+        open: |cx| Box::new(videos::VideoView::new(cx)),
     },
 ];
 

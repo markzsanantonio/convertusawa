@@ -1,5 +1,7 @@
+pub mod audio;
 pub mod images;
 pub mod log_lines;
+pub mod media;
 pub mod net;
 pub mod paths;
 pub mod process;

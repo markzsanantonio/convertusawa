@@ -11,7 +11,7 @@ use super::chrome;
 use super::log_console::LogConsole;
 use super::views::home::HomeView;
 use super::views::{
-    MENU, SharedUpdate, Tool, UPDATES, UpdateState, View, ViewCx, check_for_update,
+    MENU, Media, SharedUpdate, Tool, UPDATES, UpdateState, View, ViewCx, check_for_update,
 };
 use super::widgets::{apply_style, glyph_button};
 use super::{paint, text};
@@ -40,6 +40,7 @@ pub struct ConvertusawaApp {
     update: SharedUpdate,
     restart: bool,
     styled_minimise: bool,
+    media: Media,
 }
 
 impl ConvertusawaApp {
@@ -70,6 +71,7 @@ impl ConvertusawaApp {
             update,
             restart: false,
             styled_minimise: false,
+            media: Media::new(),
         }
     }
 
@@ -108,6 +110,7 @@ impl ConvertusawaApp {
             title: &mut self.title,
             restart: &mut self.restart,
             update: &self.update,
+            media: &mut self.media,
         };
         self.screen = Screen::Tool((tool.open)(&mut cx));
     }
@@ -127,12 +130,26 @@ impl eframe::App for ConvertusawaApp {
             self.styled_minimise = true;
         }
         self.pump_log(&ctx);
+        self.media.music.tick(&ctx);
 
         let home = matches!(self.screen, Screen::Home(_));
         let mut open_updates = false;
         let title = self.title.clone();
         let state = self.update.lock().unwrap().clone();
+        let music = &mut self.media.music;
         let chrome = chrome::window(ui, home, &title, |ui| {
+            // While a song is loaded, pause/play it from home too.
+            if music.active() {
+                let name = music.title().unwrap_or_default().to_owned();
+                let (icon, tip) = if music.playing() {
+                    (Icon::Pause, format!("Pause {name}"))
+                } else {
+                    (Icon::Play, format!("Play {name}"))
+                };
+                if glyph_button(ui, icon, &tip).clicked() {
+                    music.toggle_pause();
+                }
+            }
             let tip = match &state {
                 UpdateState::Available(v) => format!("Check Updates - v{v} is available"),
                 _ => "Check Updates".to_owned(),
@@ -183,6 +200,7 @@ impl eframe::App for ConvertusawaApp {
                         title: &mut self.title,
                         restart: &mut self.restart,
                         update: &self.update,
+                        media: &mut self.media,
                     };
                     view.ui(ui, &mut cx);
                 }

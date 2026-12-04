@@ -26,6 +26,17 @@ pub enum Icon {
     Remove,
     Update,
     Sync,
+    Headphones,
+    Film,
+    Play,
+    Pause,
+    Previous,
+    Next,
+    Shuffle,
+    Repeat,
+    RepeatOne,
+    Volume,
+    Mute,
 }
 
 /// Marks at the head of a step line in the log console - font glyphs from

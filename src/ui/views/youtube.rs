@@ -43,6 +43,15 @@ impl Kind {
             Kind::Video => "video",
         }
     }
+
+    /// Where downloads of this kind are saved - the folder picked on the
+    /// page, or converted\audio / converted\video.
+    pub fn save_folder(self) -> PathBuf {
+        settings::get_str(self.page(), "out_dir")
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| converted_dir(self.folder()))
+    }
 }
 
 fn dropdown(values: Vec<String>, saved: Option<String>, default: &str) -> Dropdown {
@@ -111,9 +120,7 @@ impl YoutubeView {
             saved("parallel"),
             &DEFAULT_PARALLEL.to_string(),
         );
-        let out_dir = saved("out_dir")
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| converted_dir(kind.folder()).display().to_string());
+        let out_dir = kind.save_folder().display().to_string();
 
         cx.write("Paste YouTube links - one per line. Videos, playlists and channels all work.\n");
         cx.write("yt-dlp, Deno and FFmpeg are downloaded on first use and yt-dlp is kept up to date automatically.\n\n");
